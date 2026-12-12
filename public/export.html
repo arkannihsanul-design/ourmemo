@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ekspor Data ourmemo</title>
+  <style>
+    :root{color-scheme:light}*{box-sizing:border-box}
+    body{margin:0;padding:24px;background:#faf5ee;color:#3a232b;font:16px/1.6 system-ui,-apple-system,sans-serif}
+    main{max-width:620px;margin:8vh auto;background:#fffdf9;border:1px solid #ebd8dd;border-radius:24px;padding:26px;box-shadow:0 12px 40px #3a232b12}
+    h1{font-family:Georgia,serif;font-size:30px;margin:0 0 8px}
+    p{color:#765d65}
+    button{width:100%;border:0;border-radius:999px;padding:15px 20px;background:#9c5366;color:white;font-weight:700;font-size:16px;margin:12px 0;cursor:pointer}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f8eef0;padding:14px;border-radius:14px;font-size:13px}
+    .warn{font-size:13px}
+  </style>
+</head>
+<body>
+<main>
+  <h1>Ekspor Data ourmemo</h1>
+  <p>Halaman ini hanya membaca penyimpanan browser pada domain website ini. Tidak mengubah atau menghapus data apa pun dan tidak mengirim data ke server.</p>
+  <button id="export">Unduh salinan data (.json)</button>
+  <pre id="status">Siap memeriksa penyimpanan browser.</pre>
+  <p class="warn">File hasil ekspor dapat berisi surat pribadi, PIN, dan pengaturan admin. Simpan secara pribadi dan jangan unggah atau kirim ke orang lain.</p>
+</main>
+<script>
+(function () {
+  const status = document.getElementById('status');
+  const knownKeys = [
+    'kiran_keepsake_admin_auth_v1',
+    'kiran_keepsake_settings_v1',
+    'kiran_keepsake_photos_v1',
+    'kiran_keepsake_highlights_v1',
+    'kiran_keepsake_supabase_cfg_v1'
+  ];
+  function collect() {
+    const local = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key !== null) local[key] = localStorage.getItem(key);
+      }
+    } catch (e) {
+      local.__read_error = String(e);
+    }
+    let windowNameRaw = '';
+    let windowNameParsed = null;
+    try {
+      windowNameRaw = window.name || '';
+      if (windowNameRaw && windowNameRaw.trim().startsWith('{')) {
+        windowNameParsed = JSON.parse(windowNameRaw);
+      }
+    } catch (e) {
+      windowNameParsed = { __parse_error: String(e), raw: windowNameRaw };
+    }
+    const fallback = {};
+    if (windowNameParsed && typeof windowNameParsed === 'object') {
+      for (const key of knownKeys) {
+        if (Object.prototype.hasOwnProperty.call(windowNameParsed, key)) {
+          fallback[key] = windowNameParsed[key];
+        }
+      }
+    }
+    return {
+      exported_at: new Date().toISOString(),
+      origin: location.origin,
+      page: location.href,
+      localStorage: local,
+      windowName: {
+        raw: windowNameRaw,
+        parsed: windowNameParsed,
+        recognizedFallbackKeys: fallback
+      },
+      knownKeys
+    };
+  }
+  function report() {
+    const data = collect();
+    const counts = Object.fromEntries(Object.entries(data.localStorage).map(([k,v]) => [k, (v || '').length]));
+    status.textContent =
+      'Domain: ' + data.origin + '\n' +
+      'Key LocalStorage ditemukan: ' + Object.keys(data.localStorage).length + '\n' +
+      Object.entries(counts).map(([k,n]) => k + ' (' + n + ' karakter)').join('\n') +
+      '\n\nwindow.name tersedia: ' + (data.windowName.raw ? 'ya' : 'tidak') +
+      '\nKey cadangan dikenali: ' + Object.keys(data.windowName.recognizedFallbackKeys).length +
+      '\n\nTekan tombol untuk mengunduh file JSON.';
+  }
+  document.getElementById('export').addEventListener('click', function () {
+    const data = collect();
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'ourmemo-browser-export-' + new Date().toISOString().replace(/[:.]/g,'-') + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    status.textContent = 'Ekspor dibuat. Periksa folder Downloads/Files di perangkatmu. Data browser tidak diubah.';
+  });
+  report();
+})();
+</script>
+</body>
+</html>
